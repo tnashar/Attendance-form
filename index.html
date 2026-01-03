@@ -1,0 +1,411 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+    <title>QR Code Attendance System</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+    <style>
+        /* (styles are identical to yours, slightly condensed for readability) */
+        *{margin:0;padding:0;box-sizing:border-box}
+        body{font-family:-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+             background:linear-gradient(135deg,#e0f2fe 0%,#c7d2fe 100%);min-height:100vh;padding:20px;}
+        .container{max-width:900px;margin:0 auto}
+        .card{background:#fff;border-radius:12px;box-shadow:0 4px 6px rgba(0,0,0,.1);padding:30px;margin-bottom:20px}
+        h1{color:#312e81;font-size:32px;margin-bottom:20px;display:flex;align-items:center;gap:10px}
+        .view-tabs{display:flex;gap:10px;margin-bottom:20px}
+        .tab-btn{padding:12px 24px;border:none;border-radius:8px;font-weight:600;cursor:pointer;transition:all .3s}
+        .tab-btn.active{background:#4f46e5;color:#fff}
+        .tab-btn:not(.active){background:#e5e7eb;color:#374151}
+        .tab-btn:hover:not(.active){background:#d1d5db}
+        .message{padding:16px;border-radius:8px;margin-bottom:20px;display:flex;align-items:center;gap:10px}
+        .message.success{background:#d1fae5;color:#065f46}
+        .message.error{background:#fee2e2;color:#991b1b}
+        .btn-primary{width:100%;background:#4f46e5;color:#fff;border:none;padding:16px;border-radius:8px;font-size:16px;font-weight:600;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:10px}
+        .btn-primary:hover{background:#4338ca}
+        .session-info{border:2px solid #c7d2fe;border-radius:8px;padding:24px;margin:20px 0}
+        .qr-container{background:#fff;padding:24px;border-radius:8px;border:2px dashed #a5b4fc;text-align:center;margin-top:20px}
+        #qrcode{display:inline-block;margin:20px 0}
+        .qr-url{font-family:monospace;font-size:12px;background:#f3f4f6;padding:8px 12px;border-radius:4px;color:#6b7280;word-break:break-all}
+        .input-field{width:100%;padding:14px;border:2px solid #d1d5db;border-radius:8px;font-size:16px;margin-bottom:16px}
+        .input-field:focus{outline:none;border-color:#4f46e5}
+        .attendees-list{border:2px solid #e5e7eb;border-radius:8px;padding:24px;margin-top:20px}
+        .attendees-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:10px;max-height:400px;overflow-y:auto}
+        .attendee-item{background:#d1fae5;border:1px solid #6ee7b7;border-radius:6px;padding:10px;font-size:14px}
+        .history-item{border:1px solid #e5e7eb;border-radius:8px;padding:16px;margin-bottom:12px;cursor:pointer;transition:background .3s}
+        .history-item:hover{background:#f9fafb}
+        .hidden{display:none}
+        .icon{width:32px;height:32px}
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="card">
+            <!-- Header -->
+            <h1>
+                <svg class="icon" xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z"/>
+                </svg>
+                QR Attendance System
+            </h1>
+
+            <!-- View Tabs -->
+            <div class="view-tabs">
+                <button class="tab-btn active" onclick="switchView('instructor', event)">Instructor View</button>
+                <button class="tab-btn" onclick="switchView('student', event)">Student View</button>
+            </div>
+
+            <!-- Message Container -->
+            <div id="message-container"></div>
+
+            <!-- INSTRUCTOR VIEW -->
+            <div id="instructor-view">
+                <button class="btn-primary" onclick="generateSession()">
+                    <svg width="20" height="20" xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/>
+                    </svg>
+                    Generate New Attendance Session
+                </button>
+
+                <div id="current-session" class="hidden">
+                    <div class="session-info">
+                        <h2>Current Session</h2>
+                        <div class="info-row"><strong>Date:</strong> <span id="session-date"></span></div>
+                        <div class="info-row"><strong>Attendance:</strong> <span id="attendance-count">0</span> / 70</div>
+
+                        <div class="qr-container">
+                            <div id="qrcode" role="img" aria-label="Attendance QR code"></div>
+                            <p style="color:#6b7280;margin:10px 0;">Students scan this QR code to register attendance</p>
+                            <div class="qr-url" id="qr-url"></div>
+                        </div>
+                    </div>
+
+                    <div id="attendees-section" class="attendees-list hidden">
+                        <h3>Registered Students (<span id="registered-count">0</span>)</h3>
+                        <div class="attendees-grid" id="attendees-grid"></div>
+                    </div>
+                </div>
+
+                <div id="session-history-section" class="hidden">
+                    <div class="card">
+                        <h3 style="color:#111827;font-size:20px;margin-bottom:16px;">Previous Sessions</h3>
+                        <div id="session-history"></div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- STUDENT VIEW -->
+            <div id="student-view" class="hidden">
+                <div class="session-info">
+                    <h2>Register Your Attendance</h2>
+                    <div id="student-session-info"></div>
+                    <div id="student-form">
+                        <input type="text" id="student-name" class="input-field" placeholder="Enter your full name" />
+                        <button class="btn-primary" onclick="submitAttendance()">Submit Attendance</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+    // ========= GLOBALS =========
+    var sessions = [];
+    var currentSession = null;
+    var currentView = 'instructor';
+
+    // ========= STORAGE =========
+    function loadSessions() {
+        try {
+            var stored = localStorage.getItem('attendanceSessions');
+            if (stored) {
+                sessions = JSON.parse(stored);
+                sessions.sort(function(a, b) { return b.timestamp - a.timestamp; });
+                if (sessions.length > 0) {
+                    currentSession = sessions[0];
+                }
+            }
+        } catch (err) {
+            console.error('Failed to load sessions:', err);
+            sessions = [];
+            currentSession = null;
+        }
+        updateDisplay();
+    }
+
+    function saveSessions() {
+        try {
+            localStorage.setItem('attendanceSessions', JSON.stringify(sessions));
+        } catch (err) {
+            console.error('Failed to save sessions:', err);
+        }
+    }
+
+    // ========= SESSION CREATION =========
+    function generateSession() {
+        var newSession = {
+            id: 'session_' + Date.now(),
+            date: new Date().toLocaleString(),
+            timestamp: Date.now(),
+            attendees: [],
+            maxCapacity: 70
+        };
+        sessions.unshift(newSession);
+        currentSession = newSession;
+        saveSessions();
+        updateDisplay();
+        showMessage('New attendance session created successfully!', 'success');
+    }
+
+    function viewSession(sessionId) {
+        for (var i = 0; i < sessions.length; i++) {
+            if (sessions[i].id === sessionId) {
+                currentSession = sessions[i];
+                break;
+            }
+        }
+        updateDisplay();
+    }
+
+    // ========= ATTENDANCE SUBMISSION =========
+    function submitAttendance() {
+        var nameInput = document.getElementById('student-name');
+        if (!nameInput) {
+            showMessage('Input not found', 'error');
+            return;
+        }
+        var studentName = nameInput.value.trim();
+        if (!studentName) {
+            showMessage('Please enter your name', 'error');
+            return;
+        }
+        if (!currentSession) {
+            showMessage('No active session. Please contact instructor.', 'error');
+            return;
+        }
+
+        var nameLower = studentName.toLowerCase();
+        var alreadyRegistered = currentSession.attendees.some(function(a) { return a.toLowerCase() === nameLower; });
+
+        if (alreadyRegistered) {
+            showMessage('Not allowed: This name has already been registered for this session.', 'error');
+            return;
+        }
+
+        if (currentSession.attendees.length >= currentSession.maxCapacity) {
+            showMessage('Session is full (' + currentSession.maxCapacity + ' students maximum).', 'error');
+            return;
+        }
+
+        currentSession.attendees.push(studentName);
+
+        for (var j = 0; j < sessions.length; j++) {
+            if (sessions[j].id === currentSession.id) {
+                sessions[j] = currentSession;
+                break;
+            }
+        }
+
+        saveSessions();
+        updateDisplay();
+        showMessage('✓ Attendance confirmed for ' + studentName, 'success');
+        nameInput.value = '';
+    }
+
+    // ========= UI HELPERS =========
+    function showMessage(text, type) {
+        var container = document.getElementById('message-container');
+        if (!container) return;
+        container.innerHTML = '<div class="message ' + (type || '') + '">' + text + '</div>';
+        setTimeout(function() {
+            if (container) container.innerHTML = '';
+        }, 3000);
+    }
+
+    function switchView(view, evt) {
+        currentView = view;
+        var buttons = document.querySelectorAll('.tab-btn');
+        buttons.forEach(function(b) { b.classList.remove('active'); });
+        if (evt && evt.target) evt.target.classList.add('active');
+
+        var inst = document.getElementById('instructor-view');
+        var stud = document.getElementById('student-view');
+        if (view === 'instructor') {
+            if (inst) inst.classList.remove('hidden');
+            if (stud) stud.classList.add('hidden');
+        } else {
+            if (inst) inst.classList.add('hidden');
+            if (stud) stud.classList.remove('hidden');
+        }
+        updateDisplay();
+    }
+
+    function updateDisplay() {
+        if (currentView === 'instructor') updateInstructorView();
+        else updateStudentView();
+    }
+
+    // ========= INSTRUCTOR VIEW =========
+    function updateInstructorView() {
+        var currentSessionDiv = document.getElementById('current-session');
+        if (!currentSession) {
+            if (currentSessionDiv) currentSessionDiv.classList.add('hidden');
+            return;
+        }
+        if (currentSessionDiv) currentSessionDiv.classList.remove('hidden');
+
+        var elDate = document.getElementById('session-date');
+        if (elDate) elDate.textContent = currentSession.date;
+
+        var elCount = document.getElementById('attendance-count');
+        if (elCount) elCount.textContent = currentSession.attendees.length;
+
+        // QR code
+        var qrContainer = document.getElementById('qrcode');
+        if (qrContainer) qrContainer.innerHTML = '';
+
+        var currentUrl = window.location.href;
+        var baseUrl = currentUrl.split('#')[0].split('?')[0];
+        var qrUrl = baseUrl + '?session=' + encodeURIComponent(currentSession.id) + '#student';
+
+        var qrUrlEl = document.getElementById('qr-url');
+        if (qrUrlEl) qrUrlEl.textContent = qrUrl;
+
+        // Use QRCode constructor correctly:
+        if (typeof QRCode === 'function' && qrContainer) {
+            // the qrcodejs library accepts (element, { text: "..." })
+            try {
+                new QRCode(qrContainer, { text: qrUrl, width: 200, height: 200 });
+            } catch (err) {
+                // fallback: put url text if QR fails
+                console.error('QRCode generation failed', err);
+                if (qrContainer) qrContainer.textContent = qrUrl;
+            }
+        } else if (qrContainer) {
+            qrContainer.textContent = qrUrl; // fallback
+        }
+
+        // attendees
+        var attendeesSection = document.getElementById('attendees-section');
+        var registeredCount = document.getElementById('registered-count');
+        var grid = document.getElementById('attendees-grid');
+
+        if (currentSession.attendees.length > 0) {
+            if (attendeesSection) attendeesSection.classList.remove('hidden');
+            if (registeredCount) registeredCount.textContent = currentSession.attendees.length;
+            if (grid) {
+                var html = '';
+                for (var i = 0; i < currentSession.attendees.length; i++) {
+                    html += '<div class="attendee-item">' + (i + 1) + '. ' + escapeHtml(currentSession.attendees[i]) + '</div>';
+                }
+                grid.innerHTML = html;
+            }
+        } else {
+            if (attendeesSection) attendeesSection.classList.add('hidden');
+            if (grid) grid.innerHTML = '';
+            if (registeredCount) registeredCount.textContent = '0';
+        }
+
+        // session history
+        var historySection = document.getElementById('session-history-section');
+        var historyEl = document.getElementById('session-history');
+
+        if (sessions.length > 1) {
+            if (historySection) historySection.classList.remove('hidden');
+            if (historyEl) {
+                var historyHtml = '';
+                for (var k = 1; k < sessions.length; k++) {
+                    var s = sessions[k];
+                    historyHtml += '<div class="history-item" onclick="viewSession(\'' + s.id + '\')">';
+                    historyHtml += '<div style="display:flex;justify-content:space-between;align-items:center">';
+                    historyHtml += '<span style="font-weight:600">' + escapeHtml(s.date) + '</span>';
+                    historyHtml += '<span style="color:#6b7280;font-size:14px">' + (s.attendees.length) + ' students</span>';
+                    historyHtml += '</div></div>';
+                }
+                historyEl.innerHTML = historyHtml;
+            }
+        } else {
+            if (historySection) historySection.classList.add('hidden');
+            if (historyEl) historyEl.innerHTML = '';
+        }
+    }
+
+    // ========= STUDENT VIEW =========
+    function updateStudentView() {
+        var infoDiv = document.getElementById('student-session-info');
+        if (!infoDiv) return;
+
+        var formDiv = document.getElementById('student-form');
+
+        if (!currentSession) {
+            infoDiv.innerHTML = '<p style="color:#6b7280;text-align:center;padding:40px 0;">No active attendance session. Please contact your instructor.</p>';
+            if (formDiv) formDiv.classList.add('hidden');
+            return;
+        }
+
+        var remaining = currentSession.maxCapacity - currentSession.attendees.length;
+        infoDiv.innerHTML = '<div class="info-row">Session: ' + escapeHtml(currentSession.date) + '</div>';
+        infoDiv.innerHTML += '<div class="info-row" style="font-size:14px;color:#6b7280;">Spots remaining: ' + remaining + ' / ' + currentSession.maxCapacity + '</div>';
+        if (formDiv) formDiv.classList.remove('hidden');
+    }
+
+    // ========= URL HANDLING FOR QR SCANS =========
+    function checkUrlForStudentView() {
+        var hash = window.location.hash || '';
+        if (hash === '#student') {
+            var urlParams = new URLSearchParams(window.location.search);
+            var sessionId = urlParams.get('session');
+            if (sessionId) {
+                for (var i = 0; i < sessions.length; i++) {
+                    if (sessions[i].id === sessionId) {
+                        currentSession = sessions[i];
+                        break;
+                    }
+                }
+            }
+
+            currentView = 'student';
+            var activeBtn = document.querySelector('.tab-btn.active');
+            if (activeBtn) activeBtn.classList.remove('active');
+            var studentBtn = document.querySelectorAll('.tab-btn')[1];
+            if (studentBtn) studentBtn.classList.add('active');
+
+            var inst = document.getElementById('instructor-view');
+            var stud = document.getElementById('student-view');
+            if (inst) inst.classList.add('hidden');
+            if (stud) stud.classList.remove('hidden');
+
+            updateDisplay();
+        }
+    }
+
+    // ========= UTIL =========
+    function escapeHtml(str) {
+        if (!str) return '';
+        return String(str)
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#039;');
+    }
+
+    // ========= INIT =========
+    window.addEventListener('DOMContentLoaded', function() {
+        // Add Enter key support for student name input
+        var input = document.getElementById('student-name');
+        if (input) {
+            input.addEventListener('keydown', function(e) {
+                if (e.key === 'Enter') {
+                    e.preventDefault();
+                    submitAttendance();
+                }
+            });
+        }
+
+        loadSessions();
+        checkUrlForStudentView();
+    });
+    </script>
+</body>
+</html>
